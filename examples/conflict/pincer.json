@@ -1,0 +1,8 @@
+{
+  "name": "conflict-app",
+  "version": "0.1.0",
+  "dependencies": {
+    "http-lib": "^2.0.0",
+    "legacy-cli": "^1.0.0"
+  }
+}
