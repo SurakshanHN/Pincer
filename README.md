@@ -52,42 +52,34 @@ which accepts a directory path or an `http(s)://` URL.
 
 ## Demo
 
-The script serves the local registry over HTTP, installs the real tarballs, runs
-`examples/happy/app.py` against the installed code, and finishes by serving a
-tampered tarball to show the checksum rejection:
+Run the interactive launcher:
 
 ```
 cargo build --release
-./demo.sh
+./demo-shell.sh
 ```
 
-Happy install (`pincer install` in `examples/happy`):
+It serves the registry over HTTP and drops you into a scratch `my-app` directory
+with `pincer` on `PATH`. Suggested sequence to type:
 
 ```
-  ↓ ascii-util@1.2.0      378 B   sha256 ✔
-  ↓ http-lib@2.1.0        527 B   sha256 ✔
-  ↓ json-mini@1.1.0       579 B   sha256 ✔
-  ↓ percent-enc@1.1.0     471 B   sha256 ✔
-  ↓ url-parser@1.4.2      420 B   sha256 ✔
-happy-app@0.1.0
-└── http-lib@2.1.0
-    ├── json-mini@1.1.0
-    │   └── ascii-util@1.2.0
-    └── url-parser@1.4.2
-        └── percent-enc@1.1.0
-            └── ascii-util@1.2.0
-pincer ✔ wrote pincer.lock.json
-pincer ✔ Installed 5 packages (2.3 KB) in 0.02s
+pincer init
+pincer list
+pincer add http-lib          # 5 real downloads
+pincer why ascii-util
+pincer add legacy-cli        # conflict, pincer.json untouched
+pincer remove http-lib       # prunes everything
+tamper json-mini
+pincer add json-mini         # rejected, nothing written
+untamper
+pincer add json-mini         # installs 2
+pincer add url-parser        # installs 2, ascii-util already there
+pincer remove json-mini      # json-mini goes, ascii-util stays
 ```
 
-Conflict detection (`pincer check` in `examples/conflict`, exits 1):
-
-```
-  ✘ Conflict on url-parser
-     http-lib@2.1.0 needs ^1.3.0
-     legacy-cli@1.0.0 needs ^2.0.0
-pincer ✘ 1 problem(s) found
-```
+`tamper <pkg>` serves a copy of the registry with that package's tarballs
+corrupted; `untamper` switches back. `./demo.sh` is the scripted variant that
+runs the same ideas without the interactive prompt.
 
 ## Security
 
