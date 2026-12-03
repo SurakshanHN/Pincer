@@ -1,97 +1,131 @@
 {
-  "http-lib": {
-    "2.0.0": {
-      "dependencies": {
-        "url-parser": "^1.3.0",
-        "json-mini": "^1.0.0"
-      }
-    },
-    "2.1.0": {
-      "dependencies": {
-        "url-parser": "^1.3.0",
-        "json-mini": "^1.1.0"
-      }
-    }
-  },
-  "url-parser": {
-    "1.2.0": {
-      "dependencies": {}
-    },
-    "1.3.0": {
-      "dependencies": {
-        "percent-enc": "^1.0.0"
-      }
-    },
-    "1.4.2": {
-      "dependencies": {
-        "percent-enc": "^1.0.0"
-      }
-    },
-    "2.0.0": {
-      "dependencies": {
-        "percent-enc": "^2.0.0"
-      }
-    }
-  },
-  "percent-enc": {
-    "1.0.0": {
-      "dependencies": {
-        "ascii-util": "^1.0.0"
-      }
-    },
-    "1.1.0": {
-      "dependencies": {
-        "ascii-util": "^1.0.0"
-      }
-    },
-    "2.0.0": {
-      "dependencies": {
-        "ascii-util": "^1.0.0"
-      }
-    }
-  },
-  "ascii-util": {
-    "1.0.0": {
-      "dependencies": {}
-    },
-    "1.2.0": {
-      "dependencies": {}
-    }
-  },
-  "json-mini": {
-    "1.0.0": {
-      "dependencies": {}
-    },
-    "1.1.0": {
-      "dependencies": {
-        "ascii-util": ">=1.0.0"
-      }
-    }
-  },
-  "legacy-cli": {
-    "1.0.0": {
-      "dependencies": {
-        "url-parser": "^2.0.0"
-      }
-    }
-  },
   "a": {
     "1.0.0": {
       "dependencies": {
         "b": "^1.0.0"
-      }
+      },
+      "sha256": "a63301f49d330058f8726b4a19de4b401698a7334e662a1e25dc797bc24d46dc",
+      "tarball": "packages/a-1.0.0.tar.gz"
     },
     "1.1.0": {
       "dependencies": {
         "b": "^1.0.0"
-      }
+      },
+      "sha256": "5cd3c2e5ee45c93bfa51d86ea7e90d17997b5a32573f3153342060b7dadfb46f",
+      "tarball": "packages/a-1.1.0.tar.gz"
+    }
+  },
+  "ascii-util": {
+    "1.0.0": {
+      "dependencies": {},
+      "sha256": "d64bff45ea1792bc482b87b3fd6e7fd2b12efd312e4efc634eef73209450c021",
+      "tarball": "packages/ascii-util-1.0.0.tar.gz"
+    },
+    "1.2.0": {
+      "dependencies": {},
+      "sha256": "e212f88aca3816691d17a492baf9fd139197785325510faa9ea6c25492d134d8",
+      "tarball": "packages/ascii-util-1.2.0.tar.gz"
     }
   },
   "b": {
     "1.0.0": {
       "dependencies": {
         "a": "^1.0.0"
-      }
+      },
+      "sha256": "092248aee9b873b62cf44468358e6a7a8bbf59c0d3083e0877010b6301033d41",
+      "tarball": "packages/b-1.0.0.tar.gz"
+    }
+  },
+  "http-lib": {
+    "2.0.0": {
+      "dependencies": {
+        "json-mini": "^1.0.0",
+        "url-parser": "^1.3.0"
+      },
+      "sha256": "7dd2684125b9012b33a14feadefa9ec1f40634f376612703ea0c0c2073919357",
+      "tarball": "packages/http-lib-2.0.0.tar.gz"
+    },
+    "2.1.0": {
+      "dependencies": {
+        "json-mini": "^1.1.0",
+        "url-parser": "^1.3.0"
+      },
+      "sha256": "eea79136ef6e4c1c44e646ef80e72f60a7918aa419bf62230a4c8fb3f2d72f06",
+      "tarball": "packages/http-lib-2.1.0.tar.gz"
+    }
+  },
+  "json-mini": {
+    "1.0.0": {
+      "dependencies": {},
+      "sha256": "7b24fb6299e49ac0ded0f5499428a8f47ec315f6080f1106140857c058d923f5",
+      "tarball": "packages/json-mini-1.0.0.tar.gz"
+    },
+    "1.1.0": {
+      "dependencies": {
+        "ascii-util": ">=1.0.0"
+      },
+      "sha256": "3d70de3905b918edc0b75982f192261bf0812ce1362bc01dd683d744a90bb089",
+      "tarball": "packages/json-mini-1.1.0.tar.gz"
+    }
+  },
+  "legacy-cli": {
+    "1.0.0": {
+      "dependencies": {
+        "url-parser": "^2.0.0"
+      },
+      "sha256": "649b1731db2e9a401078ecb3976db692b54961565e528b1adc97b2bd6d6eead2",
+      "tarball": "packages/legacy-cli-1.0.0.tar.gz"
+    }
+  },
+  "percent-enc": {
+    "1.0.0": {
+      "dependencies": {
+        "ascii-util": "^1.0.0"
+      },
+      "sha256": "e0454062b79a7fb011fc0c67575d83d33722855d9dd2dee0418d15d0aeaba8c9",
+      "tarball": "packages/percent-enc-1.0.0.tar.gz"
+    },
+    "1.1.0": {
+      "dependencies": {
+        "ascii-util": "^1.0.0"
+      },
+      "sha256": "cb1fc0a9729189de1df750ed21070a186acdcc1cb1fdf5070e004193011a26c8",
+      "tarball": "packages/percent-enc-1.1.0.tar.gz"
+    },
+    "2.0.0": {
+      "dependencies": {
+        "ascii-util": "^1.0.0"
+      },
+      "sha256": "e649fb5292304e36c711e1cdd72f2e14a1b711dbe796e5dcff484f1ef03c9848",
+      "tarball": "packages/percent-enc-2.0.0.tar.gz"
+    }
+  },
+  "url-parser": {
+    "1.2.0": {
+      "dependencies": {},
+      "sha256": "c295282b9aeda73e843c3a50243b429c7bb8f81d3718c088372729d321e7d96f",
+      "tarball": "packages/url-parser-1.2.0.tar.gz"
+    },
+    "1.3.0": {
+      "dependencies": {
+        "percent-enc": "^1.0.0"
+      },
+      "sha256": "b551ea42898305f26971416873c50c7854ba9c2ecd95be8ffd4f9073b8a05907",
+      "tarball": "packages/url-parser-1.3.0.tar.gz"
+    },
+    "1.4.2": {
+      "dependencies": {
+        "percent-enc": "^1.0.0"
+      },
+      "sha256": "1968db898a86f36d9126ce32e25c05786c3b28f9e6312069341813c00c6ec22d",
+      "tarball": "packages/url-parser-1.4.2.tar.gz"
+    },
+    "2.0.0": {
+      "dependencies": {
+        "percent-enc": "^2.0.0"
+      },
+      "sha256": "dc0c65bc2c03ab211880b2123eb6aedd0a00345d547ed6624b220459c8be84c2",
+      "tarball": "packages/url-parser-2.0.0.tar.gz"
     }
   }
 }

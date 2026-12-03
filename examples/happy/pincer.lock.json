@@ -1,0 +1,38 @@
+{
+  "packages": {
+    "ascii-util": {
+      "version": "1.2.0",
+      "dependencies": [],
+      "sha256": "e212f88aca3816691d17a492baf9fd139197785325510faa9ea6c25492d134d8"
+    },
+    "http-lib": {
+      "version": "2.1.0",
+      "dependencies": [
+        "json-mini",
+        "url-parser"
+      ],
+      "sha256": "eea79136ef6e4c1c44e646ef80e72f60a7918aa419bf62230a4c8fb3f2d72f06"
+    },
+    "json-mini": {
+      "version": "1.1.0",
+      "dependencies": [
+        "ascii-util"
+      ],
+      "sha256": "3d70de3905b918edc0b75982f192261bf0812ce1362bc01dd683d744a90bb089"
+    },
+    "percent-enc": {
+      "version": "1.1.0",
+      "dependencies": [
+        "ascii-util"
+      ],
+      "sha256": "cb1fc0a9729189de1df750ed21070a186acdcc1cb1fdf5070e004193011a26c8"
+    },
+    "url-parser": {
+      "version": "1.4.2",
+      "dependencies": [
+        "percent-enc"
+      ],
+      "sha256": "1968db898a86f36d9126ce32e25c05786c3b28f9e6312069341813c00c6ec22d"
+    }
+  }
+}

@@ -10,6 +10,8 @@ pub struct LockedPackage {
     pub version: String,
     #[serde(default)]
     pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -36,10 +38,22 @@ impl Lockfile {
                 LockedPackage {
                     version: ver.to_string(),
                     dependencies: deps,
+                    sha256: None,
                 },
             );
         }
         Self { packages }
+    }
+
+    pub fn from_resolution_with_hashes(
+        res: &Resolution,
+        hashes: &BTreeMap<String, String>,
+    ) -> Self {
+        let mut lock = Self::from_resolution(res);
+        for (name, pkg) in lock.packages.iter_mut() {
+            pkg.sha256 = hashes.get(name).cloned();
+        }
+        lock
     }
 
     pub fn save(&self, path: &Path) -> anyhow::Result<()> {

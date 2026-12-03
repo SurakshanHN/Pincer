@@ -325,4 +325,57 @@ mod tests {
         assert_eq!(res.packages["star"], semver::Version::new(3, 4, 5));
         assert_eq!(res.packages["exact"], semver::Version::new(1, 2, 3));
     }
+
+    #[test]
+    fn diamond_shared_dependency() {
+        let reg = Registry::from_json(
+            r#"{
+                "b": { "1.0.0": { "dependencies": { "d": "^1.0.0" } } },
+                "c": { "1.0.0": { "dependencies": { "d": "^1.2.0" } } },
+                "d": { "1.0.0": {}, "1.2.0": {}, "1.3.0": {} }
+            }"#,
+        )
+        .unwrap();
+
+        let mut deps = BTreeMap::new();
+        deps.insert("b".into(), "^1.0.0".into());
+        deps.insert("c".into(), "^1.0.0".into());
+        let root = Manifest {
+            name: "diamond-app".into(),
+            version: "0.1.0".into(),
+            dependencies: deps,
+        };
+
+        let res = resolve(&root, &reg);
+        assert!(res.errors.is_empty(), "unexpected errors: {:?}", res.errors);
+        assert_eq!(res.packages.len(), 3);
+        assert_eq!(res.packages["d"], semver::Version::new(1, 3, 0));
+        assert_eq!(res.edges["b"], vec!["d"]);
+        assert_eq!(res.edges["c"], vec!["d"]);
+    }
+
+    #[test]
+    fn self_dependency_reports_cycle() {
+        let reg = Registry::from_json(
+            r#"{ "selfish": { "1.0.0": { "dependencies": { "selfish": "^1.0.0" } } } }"#,
+        )
+        .unwrap();
+
+        let mut deps = BTreeMap::new();
+        deps.insert("selfish".into(), "^1.0.0".into());
+        let root = Manifest {
+            name: "self-app".into(),
+            version: "0.1.0".into(),
+            dependencies: deps,
+        };
+
+        let res = resolve(&root, &reg);
+        assert_eq!(res.errors.len(), 1);
+        match &res.errors[0] {
+            ResolveError::Cycle { path } => {
+                assert_eq!(path, &vec!["selfish", "selfish"]);
+            }
+            other => panic!("expected Cycle, got {other:?}"),
+        }
+    }
 }
