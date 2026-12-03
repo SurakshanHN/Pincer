@@ -136,6 +136,18 @@ impl Registry {
             .unwrap_or_default()
     }
 
+    /// All registry package names, sorted.
+    pub fn packages(&self) -> Vec<String> {
+        self.packages.keys().cloned().collect()
+    }
+
+    /// Highest published version of a package, if it exists.
+    pub fn latest(&self, name: &str) -> Option<semver::Version> {
+        self.packages
+            .get(name)
+            .and_then(|m| m.keys().next_back().cloned())
+    }
+
     pub fn deps(&self, name: &str, v: &semver::Version) -> BTreeMap<String, String> {
         self.packages
             .get(name)

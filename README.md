@@ -47,11 +47,14 @@ pincer tree              # print the dependency tree
 pincer why <pkg>         # show chains that pull in <pkg>
 ```
 
-The registry defaults to `../../registry`; override it with `PINCER_REGISTRY`.
+The registry defaults to `../../registry`; override it with `PINCER_REGISTRY`,
+which accepts a directory path or an `http(s)://` URL.
 
 ## Demo
 
-Build once, then run the script:
+The script serves the local registry over HTTP, installs the real tarballs, runs
+`examples/happy/app.py` against the installed code, and finishes by serving a
+tampered tarball to show the checksum rejection:
 
 ```
 cargo build --release
@@ -61,6 +64,11 @@ cargo build --release
 Happy install (`pincer install` in `examples/happy`):
 
 ```
+  ↓ ascii-util@1.2.0      378 B   sha256 ✔
+  ↓ http-lib@2.1.0        527 B   sha256 ✔
+  ↓ json-mini@1.1.0       579 B   sha256 ✔
+  ↓ percent-enc@1.1.0     471 B   sha256 ✔
+  ↓ url-parser@1.4.2      420 B   sha256 ✔
 happy-app@0.1.0
 └── http-lib@2.1.0
     ├── json-mini@1.1.0
@@ -69,7 +77,7 @@ happy-app@0.1.0
         └── percent-enc@1.1.0
             └── ascii-util@1.2.0
 pincer ✔ wrote pincer.lock.json
-pincer ✔ Installed 5 packages
+pincer ✔ Installed 5 packages (2.3 KB) in 0.02s
 ```
 
 Conflict detection (`pincer check` in `examples/conflict`, exits 1):
@@ -80,6 +88,14 @@ Conflict detection (`pincer check` in `examples/conflict`, exits 1):
      legacy-cli@1.0.0 needs ^2.0.0
 pincer ✘ 1 problem(s) found
 ```
+
+## Security
+
+- Every downloaded tarball is verified against its SHA-256 before extraction.
+- `pincer.lock.json` records those hashes, and `install --frozen` verifies
+  downloads against the lockfile rather than the registry.
+- Extraction rejects absolute paths and `..` entries, so a malicious archive
+  cannot write outside `pincer_modules/`.
 
 ## Roadmap
 

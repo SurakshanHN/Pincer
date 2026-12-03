@@ -6,6 +6,7 @@ mod resolver;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
+use installer::VerifyMode;
 use lockfile::Lockfile;
 use registry::{load_manifest, load_registry_source, Manifest, Registry};
 use std::collections::BTreeMap;
@@ -40,6 +41,12 @@ enum Command {
     Tree,
     /// Show every dependency chain that pulls in a package
     Why { pkg: String },
+    /// List every package in the registry
+    List,
+    /// Add a dependency (name or name@range)
+    Add { spec: String },
+    /// Remove a direct dependency
+    Remove { name: String },
 }
 
 fn main() {
@@ -77,6 +84,9 @@ fn run(command: Command) -> anyhow::Result<()> {
             Ok(())
         }
         Command::Why { pkg } => why(&pkg),
+        Command::List => list(),
+        Command::Add { spec } => add(&spec),
+        Command::Remove { name } => remove(&name),
     }
 }
 
@@ -95,46 +105,86 @@ fn init() -> anyhow::Result<()> {
         version: "0.1.0".to_string(),
         dependencies: BTreeMap::new(),
     };
-    let mut raw = serde_json::to_string_pretty(&manifest)?;
-    raw.push('\n');
-    fs::write(path, raw)?;
+    write_manifest(&manifest)?;
     println!("pincer {} created {MANIFEST} for {name}", "✔".green());
     Ok(())
 }
 
-fn install_fresh() -> anyhow::Result<()> {
-    let start = Instant::now();
-    let (root, res, reg) = resolve_project()?;
+fn list() -> anyhow::Result<()> {
+    let reg = load_registry_from_env()?;
+    let names = reg.packages();
+    if names.is_empty() {
+        println!("pincer {} registry is empty", "✔".green());
+        return Ok(());
+    }
+    for name in &names {
+        let count = reg.versions(name).len();
+        let latest = match reg.latest(name) {
+            Some(ver) => ver.to_string(),
+            None => "-".to_string(),
+        };
+        let plural = if count == 1 { "" } else { "s" };
+        println!("  {:<13} {:<7} ({count} version{plural})", name, latest);
+    }
+    Ok(())
+}
+
+fn add(spec: &str) -> anyhow::Result<()> {
+    let mut root = load_project_manifest()?;
+    let reg = load_registry_from_env()?;
+    let (name, given) = split_spec(spec);
+    let latest = match reg.latest(&name) {
+        Some(ver) => ver.to_string(),
+        None => anyhow::bail!("unknown package '{name}' (not found in registry)"),
+    };
+    let range = given.unwrap_or_else(|| format!("^{latest}"));
+
+    root.dependencies.insert(name.clone(), range.clone());
+    let res = resolver::resolve(&root, &reg);
     if !res.errors.is_empty() {
         fail(&res.errors);
     }
 
-    let mut hashes = BTreeMap::new();
-    let mut total = 0u64;
-    for (name, ver) in &res.packages {
-        let deps = res.edges.get(name).cloned().unwrap_or_default();
-        let outcome = installer::install_from_registry(&reg, name, ver, &deps, None)?;
-        total += outcome.bytes;
-        if let Some(sha) = outcome.sha256 {
-            hashes.insert(name.clone(), sha);
-        }
-    }
-    Lockfile::from_resolution_with_hashes(&res, &hashes).save(Path::new(LOCKFILE))?;
-
-    installer::print_tree(&root.name, &root.version, &res.packages, &res.edges);
-    println!("pincer {} wrote {LOCKFILE}", "✔".green());
-    println!(
-        "pincer {} Installed {} packages ({}) in {:.2}s",
-        "✔".green(),
-        res.packages.len(),
-        installer::human_size(total),
-        start.elapsed().as_secs_f64()
-    );
+    run_install(&root, &res, &reg, &VerifyMode::Registry)?;
+    write_manifest(&root)?;
+    println!("pincer {} added {name}@{range}", "✔".green());
     Ok(())
 }
 
+fn remove(name: &str) -> anyhow::Result<()> {
+    let mut root = load_project_manifest()?;
+    if root.dependencies.remove(name).is_none() {
+        anyhow::bail!("'{name}' is not a direct dependency");
+    }
+    let reg = load_registry_from_env()?;
+    let res = resolver::resolve(&root, &reg);
+    if !res.errors.is_empty() {
+        fail(&res.errors);
+    }
+
+    run_install(&root, &res, &reg, &VerifyMode::Registry)?;
+    write_manifest(&root)?;
+    println!("pincer {} removed {name}", "✔".green());
+    Ok(())
+}
+
+fn split_spec(spec: &str) -> (String, Option<String>) {
+    match spec.split_once('@') {
+        Some((name, range)) if !range.is_empty() => (name.to_string(), Some(range.to_string())),
+        Some((name, _)) => (name.to_string(), None),
+        None => (spec.to_string(), None),
+    }
+}
+
+fn install_fresh() -> anyhow::Result<()> {
+    let (root, res, reg) = resolve_project()?;
+    if !res.errors.is_empty() {
+        fail(&res.errors);
+    }
+    run_install(&root, &res, &reg, &VerifyMode::Registry)
+}
+
 fn install_frozen() -> anyhow::Result<()> {
-    let start = Instant::now();
     let root = load_project_manifest()?;
     if !Path::new(LOCKFILE).exists() {
         anyhow::bail!("{LOCKFILE} not found; run `pincer install` first");
@@ -152,33 +202,38 @@ fn install_frozen() -> anyhow::Result<()> {
         .collect();
     edges.insert(root.name.clone(), root_deps);
 
-    let mut total = 0u64;
-    for (name, pkg) in &lock.packages {
-        if let Some(ver) = packages.get(name) {
-            match &pkg.sha256 {
-                Some(sha) => {
-                    let outcome =
-                        installer::install_from_registry(&reg, name, ver, &pkg.dependencies, Some(sha))?;
-                    total += outcome.bytes;
-                }
-                None => {
-                    println!(
-                        "  {} {name}@{} has no sha256 in {LOCKFILE}; installing metadata only",
-                        "⚠".yellow(),
-                        pkg.version
-                    );
-                    installer::install_one(name, &pkg.version, &pkg.dependencies)?;
-                }
-            }
-        }
-    }
+    let hashes: BTreeMap<String, String> = lock
+        .packages
+        .iter()
+        .filter_map(|(name, pkg)| pkg.sha256.clone().map(|sha| (name.clone(), sha)))
+        .collect();
+    let res = resolver::Resolution {
+        packages,
+        edges,
+        errors: Vec::new(),
+    };
+    run_install(&root, &res, &reg, &VerifyMode::Locked(hashes))
+}
 
-    installer::print_tree(&root.name, &root.version, &packages, &edges);
+fn run_install(
+    root: &Manifest,
+    res: &resolver::Resolution,
+    reg: &Registry,
+    mode: &VerifyMode,
+) -> anyhow::Result<()> {
+    let start = Instant::now();
+    let summary = installer::install_pipeline(reg, &res.packages, &res.edges, mode)?;
+
+    installer::print_tree(&root.name, &root.version, &res.packages, &res.edges);
+    Lockfile::from_resolution_with_hashes(res, &summary.hashes).save(Path::new(LOCKFILE))?;
+    println!("pincer {} wrote {LOCKFILE}", "✔".green());
     println!(
-        "pincer {} Installed {} packages ({}) in {:.2}s (frozen)",
+        "pincer {} {} added, {} removed, {} unchanged ({}) in {:.2}s",
         "✔".green(),
-        lock.packages.len(),
-        installer::human_size(total),
+        summary.added,
+        summary.removed,
+        summary.unchanged,
+        installer::human_size(summary.bytes),
         start.elapsed().as_secs_f64()
     );
     Ok(())
@@ -252,6 +307,12 @@ fn load_project_manifest() -> anyhow::Result<Manifest> {
         anyhow::bail!("{MANIFEST} not found; run `pincer init` to create one");
     }
     load_manifest(path)
+}
+
+fn write_manifest(manifest: &Manifest) -> anyhow::Result<()> {
+    let mut raw = serde_json::to_string_pretty(manifest)?;
+    raw.push('\n');
+    fs::write(MANIFEST, raw).with_context(|| format!("failed to write {MANIFEST}"))
 }
 
 fn resolve_project() -> anyhow::Result<(Manifest, resolver::Resolution, Registry)> {

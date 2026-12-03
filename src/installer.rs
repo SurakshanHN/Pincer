@@ -3,16 +3,40 @@ use anyhow::Context;
 use colored::Colorize;
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path};
 use tar::Archive;
 
 pub const MODULES_DIR: &str = "pincer_modules";
 
+#[allow(dead_code)]
 pub struct InstallOutcome {
     pub bytes: u64,
     pub sha256: Option<String>,
+}
+
+pub enum VerifyMode {
+    Registry,
+    Locked(BTreeMap<String, String>),
+}
+
+#[derive(Debug)]
+pub struct InstallSummary {
+    pub added: usize,
+    pub removed: usize,
+    pub unchanged: usize,
+    pub bytes: u64,
+    pub hashes: BTreeMap<String, String>,
+}
+
+struct Pending {
+    name: String,
+    version: String,
+    deps: Vec<String>,
+    bytes: Vec<u8>,
+    sha256: Option<String>,
+    metadata_only: bool,
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -34,8 +58,13 @@ pub fn human_size(bytes: u64) -> String {
     }
 }
 
-pub fn install_one(name: &str, version: &str, deps: &[String]) -> anyhow::Result<()> {
-    let dir = Path::new(MODULES_DIR).join(format!("{name}@{version}"));
+fn install_one_at(
+    base: &Path,
+    name: &str,
+    version: &str,
+    deps: &[String],
+) -> anyhow::Result<()> {
+    let dir = base.join(format!("{name}@{version}"));
     if dir.exists() {
         fs::remove_dir_all(&dir)
             .with_context(|| format!("failed to clear {}", dir.display()))?;
@@ -53,6 +82,11 @@ pub fn install_one(name: &str, version: &str, deps: &[String]) -> anyhow::Result
         .with_context(|| format!("failed to write metadata in {}", dir.display()))
 }
 
+pub fn install_one(name: &str, version: &str, deps: &[String]) -> anyhow::Result<()> {
+    install_one_at(Path::new(MODULES_DIR), name, version, deps)
+}
+
+#[allow(dead_code)]
 pub fn install_from_registry(
     reg: &Registry,
     name: &str,
@@ -112,6 +146,165 @@ pub fn install_from_registry(
         bytes: bytes.len() as u64,
         sha256: Some(actual),
     })
+}
+
+/// Download and verify every missing package first, then extract and prune.
+pub fn install_pipeline(
+    reg: &Registry,
+    packages: &BTreeMap<String, semver::Version>,
+    edges: &BTreeMap<String, Vec<String>>,
+    mode: &VerifyMode,
+) -> anyhow::Result<InstallSummary> {
+    install_pipeline_at(Path::new(MODULES_DIR), reg, packages, edges, mode)
+}
+
+pub fn install_pipeline_at(
+    base: &Path,
+    reg: &Registry,
+    packages: &BTreeMap<String, semver::Version>,
+    edges: &BTreeMap<String, Vec<String>>,
+    mode: &VerifyMode,
+) -> anyhow::Result<InstallSummary> {
+    let mut pending: Vec<Pending> = Vec::new();
+    let mut hashes = BTreeMap::new();
+    let mut unchanged = 0usize;
+    let mut bytes_total = 0u64;
+
+    for (name, ver) in packages {
+        let version = ver.to_string();
+        let deps = edges.get(name).cloned().unwrap_or_default();
+        let expected = match mode {
+            VerifyMode::Registry => reg.sha256(name, ver),
+            VerifyMode::Locked(map) => map.get(name).cloned(),
+        };
+        if let Some(sha) = &expected {
+            hashes.insert(name.clone(), sha.clone());
+        }
+
+        let dir = base.join(format!("{name}@{version}"));
+        if dir.exists() {
+            println!(
+                "  {} {:<19} already installed",
+                "=".dimmed(),
+                format!("{name}@{version}")
+            );
+            unchanged += 1;
+            continue;
+        }
+
+        let locked_without_hash = matches!(mode, VerifyMode::Locked(_)) && expected.is_none();
+        if let Some(tarball) = reg.tarball(name, ver) {
+            if !locked_without_hash {
+                let bytes = reg.fetch(&tarball)?;
+                let actual = sha256_hex(&bytes);
+                if let Some(exp) = &expected {
+                    if !exp.eq_ignore_ascii_case(&actual) {
+                        anyhow::bail!(
+                            "sha256 mismatch for {name}@{version}: expected {exp}, got {actual}"
+                        );
+                    }
+                }
+                let mark = if expected.is_some() {
+                    "✔".green().to_string()
+                } else {
+                    "-".yellow().to_string()
+                };
+                println!(
+                    "  {} {:<19} {:>7}   sha256 {mark}",
+                    "↓".green(),
+                    format!("{name}@{version}"),
+                    human_size(bytes.len() as u64)
+                );
+                bytes_total += bytes.len() as u64;
+                pending.push(Pending {
+                    name: name.clone(),
+                    version,
+                    deps,
+                    bytes,
+                    sha256: Some(actual),
+                    metadata_only: false,
+                });
+                continue;
+            }
+        }
+
+        println!(
+            "  {} no tarball or lock hash for {name}@{version}; installing metadata only",
+            "⚠".yellow()
+        );
+        pending.push(Pending {
+            name: name.clone(),
+            version,
+            deps,
+            bytes: Vec::new(),
+            sha256: None,
+            metadata_only: true,
+        });
+    }
+
+    let mut added = 0usize;
+    for item in &pending {
+        if item.metadata_only {
+            install_one_at(base, &item.name, &item.version, &item.deps)?;
+        } else {
+            let dir = base.join(format!("{}@{}", item.name, item.version));
+            if dir.exists() {
+                fs::remove_dir_all(&dir)
+                    .with_context(|| format!("failed to clear {}", dir.display()))?;
+            }
+            fs::create_dir_all(&dir)
+                .with_context(|| format!("failed to create {}", dir.display()))?;
+            extract_tarball(&item.bytes, &dir)?;
+        }
+        if let Some(sha) = &item.sha256 {
+            hashes.insert(item.name.clone(), sha.clone());
+        }
+        added += 1;
+    }
+
+    let removed = prune_modules_at(base, packages)?;
+    Ok(InstallSummary {
+        added,
+        removed,
+        unchanged,
+        bytes: bytes_total,
+        hashes,
+    })
+}
+
+pub fn prune_modules_at(
+    base: &Path,
+    packages: &BTreeMap<String, semver::Version>,
+) -> anyhow::Result<usize> {
+    if !base.exists() {
+        return Ok(0);
+    }
+    let mut keep = BTreeSet::new();
+    for (name, ver) in packages {
+        keep.insert(format!("{name}@{ver}"));
+    }
+
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(base).with_context(|| format!("failed to read {}", base.display()))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            if let Some(name) = entry.file_name().to_str() {
+                entries.push(name.to_string());
+            }
+        }
+    }
+    entries.sort();
+
+    let mut removed = 0usize;
+    for name in entries {
+        if !keep.contains(&name) {
+            fs::remove_dir_all(base.join(&name))
+                .with_context(|| format!("failed to remove {}", name))?;
+            println!("  {} removed {name}", "✘".red());
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 pub fn extract_tarball(bytes: &[u8], dest: &Path) -> anyhow::Result<()> {
@@ -188,6 +381,7 @@ fn print_children(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::load_registry;
     use flate2::write::GzEncoder;
     use flate2::Compression;
     use std::io::Write;
@@ -228,5 +422,59 @@ mod tests {
         assert!(extract_tarball(&gz, &dest).is_err());
         assert!(!dest.parent().unwrap().join(name.trim_start_matches("../")).exists());
         let _ = fs::remove_dir_all(&dest);
+    }
+
+    #[test]
+    fn pruning_removes_folders_not_resolved() {
+        let base = std::env::temp_dir().join(format!("pincer-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("keep@1.0.0")).unwrap();
+        fs::create_dir_all(base.join("drop@0.1.0")).unwrap();
+
+        let mut packages = BTreeMap::new();
+        packages.insert("keep".to_string(), semver::Version::new(1, 0, 0));
+
+        let removed = prune_modules_at(&base, &packages).unwrap();
+        assert_eq!(removed, 1);
+        assert!(base.join("keep@1.0.0").exists());
+        assert!(!base.join("drop@0.1.0").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn bad_hash_leaves_modules_untouched() {
+        let root = std::env::temp_dir().join(format!("pincer-atomic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let regdir = root.join("registry");
+        let pkgdir = regdir.join("packages");
+        fs::create_dir_all(&pkgdir).unwrap();
+        let base = root.join("modules");
+        fs::create_dir_all(base.join("keep@9.9.9")).unwrap();
+        fs::write(base.join("keep@9.9.9/marker"), b"x").unwrap();
+
+        let good = b"good-tarball-bytes".to_vec();
+        let bad = b"bad-tarball-bytes".to_vec();
+        fs::write(pkgdir.join("a-1.0.0.tar.gz"), &good).unwrap();
+        fs::write(pkgdir.join("b-1.0.0.tar.gz"), &bad).unwrap();
+        let index = format!(
+            r#"{{"a":{{"1.0.0":{{"tarball":"packages/a-1.0.0.tar.gz","sha256":"{}"}}}},"b":{{"1.0.0":{{"tarball":"packages/b-1.0.0.tar.gz","sha256":"{}"}}}}}}"#,
+            sha256_hex(&good),
+            "0".repeat(64)
+        );
+        fs::write(regdir.join("index.json"), index).unwrap();
+        let reg = load_registry(&regdir).unwrap();
+
+        let mut packages = BTreeMap::new();
+        packages.insert("a".to_string(), semver::Version::new(1, 0, 0));
+        packages.insert("b".to_string(), semver::Version::new(1, 0, 0));
+        let edges = BTreeMap::new();
+
+        let err = install_pipeline_at(&base, &reg, &packages, &edges, &VerifyMode::Registry)
+            .unwrap_err();
+        assert!(err.to_string().contains("sha256 mismatch"));
+        assert!(base.join("keep@9.9.9/marker").exists());
+        assert!(!base.join("a@1.0.0").exists());
+        assert!(!base.join("b@1.0.0").exists());
+        let _ = fs::remove_dir_all(&root);
     }
 }
