@@ -1,3 +1,4 @@
+mod audit;
 mod installer;
 mod lockfile;
 mod registry;
@@ -47,6 +48,8 @@ enum Command {
     Add { spec: String },
     /// Remove a direct dependency
     Remove { name: String },
+    /// Report known security advisories in the resolved tree
+    Audit,
 }
 
 fn main() {
@@ -87,6 +90,7 @@ fn run(command: Command) -> anyhow::Result<()> {
         Command::List => list(),
         Command::Add { spec } => add(&spec),
         Command::Remove { name } => remove(&name),
+        Command::Audit => audit::audit(),
     }
 }
 
@@ -148,6 +152,7 @@ fn add(spec: &str) -> anyhow::Result<()> {
     run_install(&root, &res, &reg, &VerifyMode::Registry)?;
     write_manifest(&root)?;
     println!("pincer {} added {name}@{range}", "✔".green());
+    audit::warn_advisories(&root, &res, &reg);
     Ok(())
 }
 
@@ -181,7 +186,9 @@ fn install_fresh() -> anyhow::Result<()> {
     if !res.errors.is_empty() {
         fail(&res.errors);
     }
-    run_install(&root, &res, &reg, &VerifyMode::Registry)
+    run_install(&root, &res, &reg, &VerifyMode::Registry)?;
+    audit::warn_advisories(&root, &res, &reg);
+    Ok(())
 }
 
 fn install_frozen() -> anyhow::Result<()> {
@@ -212,7 +219,9 @@ fn install_frozen() -> anyhow::Result<()> {
         edges,
         errors: Vec::new(),
     };
-    run_install(&root, &res, &reg, &VerifyMode::Locked(hashes))
+    run_install(&root, &res, &reg, &VerifyMode::Locked(hashes))?;
+    audit::warn_advisories(&root, &res, &reg);
+    Ok(())
 }
 
 fn run_install(
@@ -276,6 +285,38 @@ fn why(target: &str) -> anyhow::Result<()> {
         println!("  {}", parts.join(" -> "));
     }
     Ok(())
+}
+
+/// Same chain search and formatting used by `why`, reused by `audit`.
+fn advisory_chains(
+    root: &Manifest,
+    res: &resolver::Resolution,
+    target: &str,
+) -> Vec<String> {
+    let mut chains = Vec::new();
+    let mut path = vec![root.name.clone()];
+    find_paths(&root.name, target, &res.edges, &mut path, &mut chains);
+    chains
+        .iter()
+        .map(|chain| {
+            chain
+                .iter()
+                .enumerate()
+                .map(|(i, name)| {
+                    let ver = if i == 0 {
+                        Some(root.version.clone())
+                    } else {
+                        res.packages.get(name).map(|v| v.to_string())
+                    };
+                    match ver {
+                        Some(v) => format!("{name}@{v}"),
+                        None => name.clone(),
+                    }
+                })
+                .collect::<Vec<String>>()
+                .join(" -> ")
+        })
+        .collect()
 }
 
 fn find_paths(

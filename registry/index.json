@@ -107,6 +107,7 @@
       "tarball": "packages/url-parser-1.2.0.tar.gz"
     },
     "1.3.0": {
+      "advisory": "prototype pollution in query parsing, fixed in 1.4.2",
       "dependencies": {
         "percent-enc": "^1.0.0"
       },

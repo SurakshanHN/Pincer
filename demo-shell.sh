@@ -134,6 +134,7 @@ pincer live demo
   pincer remove <pkg>
   pincer tree
   pincer why <pkg>
+  pincer audit
   ls pincer_modules
   tamper <pkg>
   untamper

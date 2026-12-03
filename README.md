@@ -45,6 +45,7 @@ pincer install           # install + write pincer.lock.json
 pincer install --frozen  # install exactly from pincer.lock.json
 pincer tree              # print the dependency tree
 pincer why <pkg>         # show chains that pull in <pkg>
+pincer audit             # report known security advisories
 ```
 
 The registry defaults to `../../registry`; override it with `PINCER_REGISTRY`,
@@ -75,11 +76,13 @@ untamper
 pincer add json-mini         # installs 2
 pincer add url-parser        # installs 2, ascii-util already there
 pincer remove json-mini      # json-mini goes, ascii-util stays
+pincer add url-parser@~1.3.0 # advisory version, ⚠ line
+pincer audit                 # finding + dependency chain
+pincer remove url-parser     # prunes the advisory package
 ```
 
 `tamper <pkg>` serves a copy of the registry with that package's tarballs
-corrupted; `untamper` switches back. `./demo.sh` is the scripted variant that
-runs the same ideas without the interactive prompt.
+corrupted; `untamper` switches back.
 
 ## Security
 
@@ -94,4 +97,3 @@ runs the same ideas without the interactive prompt.
 - Remote registry support (HTTP index + package downloads)
 - Local caching of downloaded packages
 - Smarter resolver (backtracking, shared constraints across versions)
-- Audit / security advisories

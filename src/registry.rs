@@ -22,12 +22,15 @@ struct RegistryVersion {
     tarball: Option<String>,
     #[serde(default)]
     sha256: Option<String>,
+    #[serde(default)]
+    advisory: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct PackageMeta {
     pub tarball: Option<String>,
     pub sha256: Option<String>,
+    pub advisory: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -116,6 +119,7 @@ impl Registry {
                     PackageMeta {
                         tarball: entry.tarball,
                         sha256: entry.sha256,
+                        advisory: entry.advisory,
                     },
                 );
             }
@@ -168,6 +172,14 @@ impl Registry {
             .get(name)
             .and_then(|m| m.get(v))
             .and_then(|m| m.sha256.clone())
+    }
+
+    /// Security advisory text for a package version, if the registry has one.
+    pub fn advisory(&self, name: &str, v: &semver::Version) -> Option<String> {
+        self.meta
+            .get(name)
+            .and_then(|m| m.get(v))
+            .and_then(|m| m.advisory.clone())
     }
 
     /// Fetch the bytes of a registry-relative path from the same source.
