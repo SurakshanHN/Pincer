@@ -125,21 +125,21 @@ export PINCER_DEMO_ROOT="$ROOT"
 export PINCER_DEMO_BASE="$BASE"
 export PINCER_DEMO_APP="$APP"
 
-cat <<'SHEET'
-pincer live demo
----------------
-  pincer init
-  pincer list
-  pincer add <pkg>
-  pincer remove <pkg>
-  pincer tree
-  pincer why <pkg>
-  pincer audit
-  ls pincer_modules
-  tamper <pkg>
-  untamper
-  exit
+# cat <<'SHEET'
+# pincer live demo
+# ---------------
+#   pincer init
+#   pincer list
+#   pincer add <pkg>
+#   pincer remove <pkg>
+#   pincer tree
+#   pincer why <pkg>
+#   pincer audit
+#   ls pincer_modules
+#   tamper <pkg>
+#   untamper
+#   exit
 
-SHEET
+# SHEET
 
 bash --rcfile "$RCFILE" -i

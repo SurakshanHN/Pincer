@@ -30,7 +30,6 @@ AGENTS.md       rules for AI coding agents working on this repo
 
 ## Rules for code changes
 
-- Follow `AGENTS.md` (allowed crates, size limit, interfaces).
 - Do not change `resolver.rs` casually. It is the core, and everything else depends on it.
 - Add new functions instead of changing existing signatures.
 - No `unwrap()` or `expect()` outside tests.
@@ -65,11 +64,9 @@ kill %1
 
 Commands: `init`, `list`, `add <pkg>[@range]`, `remove <pkg>`, `install [--frozen]`, `check`, `tree`, `why <pkg>`, `audit`.
 
-## Before every demo
+## Before every test
 
-Do this on the machine you will present from, with internet on (cargo needs it).
-
-### 1. Fresh-clone test
+### Fresh-clone test
 
 The usual way a demo dies is that it works on your machine and breaks on a clean checkout.
 
@@ -82,51 +79,6 @@ cd -
 
 If 5 downloads appear in the clone, the generated tarballs are committed and the demo is safe.
 
-### 2. Checklist
-
-- [ ] `git status` is clean and the latest working state is tagged (`git tag demo-safe-N`)
-- [ ] `cargo build --release` and `cargo test` pass
-- [ ] Fresh-clone test above passes
-- [ ] `./demo-shell.sh` runs end to end once, typed by hand
-- [ ] `pgrep -f http.server` shows nothing left over from earlier runs
-- [ ] Terminal font is large, window is the size you will present in, and the tree does not wrap
-- [ ] Colors and symbols (✔ ✘ ↓ ⚠) render in this terminal
-- [ ] Notifications are off and the battery is charged
-- [ ] A screen recording of one clean run exists as a backup
-
-### 3. Run of show (about 5 minutes)
-
-Type these in `./demo-shell.sh`. Lines marked ★ are the ones to pause on.
-
-| Type | Say |
-|---|---|
-| `pincer add http-lib` (before `init`) | "No project yet, and it tells me what to do." Then `pincer init` |
-| `pincer list` | "This is the registry, served over HTTP from my machine." |
-| `pincer add http-lib` ★ | "Five real downloads, each SHA-256 verified. I asked for one package and got the whole tree." |
-| `pincer why ascii-util` | "Two different chains pull this in." |
-| `pincer add legacy-cli` ★ | "These two need incompatible versions, so it refuses and leaves my project untouched." Then `cat pincer.json` |
-| `pincer remove http-lib` | "Everything it needed is cleaned up too." |
-| `pincer add url-parser@~1.3.0` ★ | "I pinned an old version and it warns me immediately." Then `pincer audit` |
-| `pincer remove url-parser` | |
-| `tamper json-mini`, then `pincer add json-mini` ★ | "Now the registry is lying. The hash does not match, so pincer refuses and nothing is written to disk." Then `ls pincer_modules` and `untamper` |
-| `pincer add json-mini`, `pincer add url-parser`, `pincer remove json-mini` ★ | "Removing json-mini keeps ascii-util, because url-parser's chain still needs it." |
-
-If `ls pincer_modules` says "No such file", that is expected after the rejected install: nothing was installed.
-
-### 4. Pitch
-
-> "Every project depends on dozens of packages, and today a bad dependency fails silently: a version conflict, a circular reference, a known vulnerability, or a tampered download. Pincer is a package manager that checks all of that before anything touches your disk. It resolves the full dependency tree, refuses conflicts and cycles, warns about known advisories, and verifies every download by hash. Let me show you."
-
-Closing line:
-
-> "Today it runs against a local registry. Next: point it at any hosted registry, a smarter resolver that backtracks to find a working combination, and adapters for npm and crates.io."
-
-### 5. Likely questions
-
-- **Why not just use npm or cargo?** This is a prototype of the idea: validate and verify before install. The architecture is registry-agnostic, which is what the planned adapters are for.
-- **Is the registry real?** It is a real HTTP registry with real tarballs, but a small one built for the demo, so it does not depend on venue Wi-Fi.
-- **What about conflicts a human could solve?** Right now pincer reports them. Backtracking is the planned fix, and it is the main reason resolvers are hard.
-- **Can I try it?** Yes. It is one `cargo build`, and the README has the demo steps.
 
 ## Troubleshooting
 
